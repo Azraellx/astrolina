@@ -14,7 +14,7 @@ import {
   type MapExtensionContext,
 } from './lib/extensions/mapExtensions';
 import { filterWithinKm } from './lib/lineProximity';
-import { getToolExtensions } from './lib/extensions/toolExtensions';
+import { getToolExtensions, toolHoldFor } from './lib/extensions/toolExtensions';
 import { getOverlayExtensions } from './lib/extensions/overlayExtensions';
 import { getViewLock, useViewLock } from './lib/extensions/viewLock';
 import { setPlaceSearchViewing } from './lib/extensions/placeSearchProviders';
@@ -583,11 +583,11 @@ const chartUtcMs = (c: StoredChart) =>
 const loadLineSystemPref = (): LineSystem =>
   localStorage.getItem('astro:line-system:v1') === 'geodetic' ? 'geodetic' : 'celestial';
 
-// Whether a registered Tools-menu extension declares `needsSiderealTime` — the tools a
-// geodetic map holds (lib/skyHold). Out here so App's stable tool openers can ask without a
-// dependency. (2026-10-02)
-const toolNeedsSky = (id: string): boolean =>
-  !!getToolExtensions().find((e) => e.id === id)?.needsSiderealTime;
+// A registered Tools-menu extension by id, for App's stable tool openers, which ask its hold
+// (toolHoldFor: `needsSiderealTime` on a geodetic map, lib/skyHold; `needsChart` with no chart
+// in force) at call time. Out here so they can ask without a dependency. (2026-10-02; the
+// no-chart hold joined the sky one on 2026-12-11.)
+const toolExtById = (id: string) => getToolExtensions().find((e) => e.id === id);
 
 // Each line family's COLOUR step (lib/lineInks inkAspectLines and the rest), applied as the LAST
 // memo of its chain so a colour change — a Custom theme being edited — recolours the map's
@@ -7241,7 +7241,8 @@ export default function App() {
   // alone in force, which marks the No chart row and puts "No chart" on the trigger — an empty
   // library on an unlocked device included, since the sky is what it draws; the trigger's line
   // under it (lib/eventCharts noChartMeta: the overlay and its UT date, or "The sky alone");
-  // and what choosing No chart would put away — the overlay, an open Local Space window —
+  // and what choosing No chart would put away — the overlay, an open Local Space window, and
+  // (2026-12-11) an open tool that declares `needsChart`, which its held card would replace —
   // each named by its menu name only when it will be (rule 3). (2026-10-20)
   const skyMetaMs =
     overlayMode === 'transits'
@@ -7262,9 +7263,19 @@ export default function App() {
               ? [t(`topNav.overlay.modes.${overlayMode}.label`)]
               : []),
             ...(lsOpenWithChart ? [t('topNav.view.localSpace')] : []),
+            // Only one it would hold: drawn now (entitled), and not already held by the sky.
+            ...getToolExtensions()
+              .filter(
+                (ext) =>
+                  openTools.has(ext.id) &&
+                  isAddonEntitled(ext) &&
+                  toolHoldFor(ext, { skyHeld, skyAlone: false }) === null &&
+                  toolHoldFor(ext, { skyHeld, skyAlone: true }) === 'chart',
+              )
+              .map((ext) => ext.label),
           ]
         : [],
-    [current, overlayMode, lsOpenWithChart, t],
+    [current, overlayMode, lsOpenWithChart, openTools, skyHeld, t],
   );
   const switcherSky = useMemo<ChartSwitcherSky>(
     () => ({
@@ -7479,16 +7490,19 @@ export default function App() {
   // tool; the reverse (arming a built-in closes open extensions) is the effect below. Generic — works
   // for any registered tool, no per-tool wiring.
   //
-  // A tool that declares `needsSiderealTime` is HELD on a geodetic map (lib/skyHold): both
-  // open paths below refuse to open it there — doing nothing and writing nothing, as its
-  // greyed menu row says — and closing is never refused. One already open stays open, and
-  // the render below draws the held card in its place. Read through skyHeldRef, so these
-  // stay stable for the keydown handler. (Until 2026-10-02 opening one switched the line
-  // system to Celestial instead.)
+  // A tool that declares `needsSiderealTime` is HELD on a geodetic map (lib/skyHold), and one
+  // that declares `needsChart` with no chart in force (skyAlone, 2026-12-11): both open paths
+  // below refuse to open it then — doing nothing and writing nothing, as its greyed menu row
+  // says — and closing is never refused. One already open stays open, and the render below
+  // draws the held card in its place. Both ask toolHoldFor, the rule the Tools menu greys by,
+  // through skyHeldRef and skyAloneRef, so they stay stable for the keydown handler. (Until
+  // 2026-10-02 opening one switched the line system to Celestial instead.)
   const toggleTool = useCallback((id: string) => {
     const cur = openToolsRef.current;
     const nowOpen = !cur.has(id);
-    if (nowOpen && skyHeldRef.current && toolNeedsSky(id)) return;
+    if (nowOpen && toolHoldFor(toolExtById(id), { skyHeld: skyHeldRef.current, skyAlone: skyAloneRef.current })) {
+      return;
+    }
     if (nowOpen) setMapTool('off'); // opening a tool disarms any armed built-in tool
     const next = nowOpen ? new Set([id]) : new Set([...cur].filter((x) => x !== id));
     for (const ext of getToolExtensions()) {
@@ -7500,9 +7514,9 @@ export default function App() {
   // Force a tool extension OPEN (vs. the toggle above) — handed to extensions via the context as
   // openTool, e.g. one HUD launching a companion tool positioned at a chosen point. Single-select
   // (closes any other open tool) and disarms any armed built-in, mirroring toggleTool's open path
-  // — the hold's refusal included.
+  // — the holds' refusal included.
   const openToolById = useCallback((id: string) => {
-    if (skyHeldRef.current && toolNeedsSky(id)) return;
+    if (toolHoldFor(toolExtById(id), { skyHeld: skyHeldRef.current, skyAlone: skyAloneRef.current })) return;
     setMapTool('off');
     setOpenTools((prev) => {
       if (prev.size === 1 && prev.has(id)) return prev; // already the only open tool
@@ -7624,16 +7638,17 @@ export default function App() {
   // While ANY map tool is active (a built-in armed tool OR an open tool extension), tag the document
   // so click-catching map overlays can opt out — e.g. a marker overlay stops opening its window
   // on click, letting the tool own the gesture (the click falls through to that spot). Neutral signal.
-  // A HELD tool (skyHeld; only its card is drawn) owns no gesture, so it doesn't count: map
-  // clicks behave as they would with it closed. (2026-10-02)
+  // A HELD tool (toolHoldFor: skyHeld, or skyAlone for one that needs a chart; only its card is
+  // drawn) owns no gesture, so it doesn't count: map clicks behave as they would with it closed.
+  // (2026-10-02; the no-chart hold 2026-12-11)
   useEffect(() => {
     const active =
       mapTool !== 'off' ||
       getToolExtensions().some(
-        (ext) => openTools.has(ext.id) && !(ext.needsSiderealTime && skyHeld),
+        (ext) => openTools.has(ext.id) && !toolHoldFor(ext, { skyHeld, skyAlone }),
       );
     document.documentElement.toggleAttribute('data-map-tool-active', active);
-  }, [mapTool, openTools, skyHeld]);
+  }, [mapTool, openTools, skyHeld, skyAlone]);
 
   // ── Overlay-menu extensions ───────────────────────────────────────────────
   // Single-select, mutually exclusive with the core overlayMode. selectOverlay is the
@@ -9592,7 +9607,10 @@ export default function App() {
           `needsSiderealTime` is HELD on a geodetic map: the host draws HeldHud in its
           place — its name, the reason and fix, and a close that really closes it — and
           never calls its render(), so it takes no view lock and parks nothing. Celestial
-          puts the tool itself back where the card was (lib/skyHold, 2026-10-02). */}
+          puts the tool itself back where the card was (lib/skyHold, 2026-10-02). One that
+          declares `needsChart` is held the same way with no chart in force (skyAlone), its
+          card giving the needs-a-chart reason, and the first chart picked puts it back
+          (2026-12-11). The two branches in toolHoldFor's order: the sky's reason first. */}
       {/* eslint-disable-next-line react-hooks/refs -- ctx.flyTo reads the map ref only when a HUD invokes it from its own event handlers, never during render */}
       {getToolExtensions().map((ext) =>
         openTools.has(ext.id) ? (
@@ -9604,6 +9622,13 @@ export default function App() {
                   posKey="astro:held-tool-pos:v1"
                   onClose={() => toggleTool(ext.id)}
                   onFix={() => openSettingsSection('calc')}
+                />
+              ) : ext.needsChart && skyAlone ? (
+                <HeldHud
+                  hold="chart"
+                  title={ext.label}
+                  posKey="astro:held-tool-pos:v1"
+                  onClose={() => toggleTool(ext.id)}
                 />
               ) : (
                 ext.render(extensionCtx, () => toggleTool(ext.id))

@@ -84,9 +84,49 @@ export interface ToolExtension extends GatedExtension {
    *  (2026-10-02; from 17 September it switched the line system to Celestial instead —
    *  opening one rewrote it, and Geodetic arriving closed the tool.) */
   needsSiderealTime?: boolean;
+  /** The tool reads the CHART in force — its moment, its place, its bodies — so it has
+   *  nothing to show while there is none: "No chart" picked in the chart menu, or an empty
+   *  library (App's `skyAlone`). Declaring it is the tool's hold declaration for that state,
+   *  and the host holds it there exactly as {@link needsSiderealTime} is held on a geodetic
+   *  map —
+   *
+   *  - its Tools-menu row is greyed with the needs-a-chart reason (settings.inert.needsChart,
+   *    the sentence the Local Space row and Slide give there), and opening it is REFUSED from
+   *    every route (the row, its hotkey, `ctx.openTool`): the call does nothing and writes
+   *    nothing. Closing is never refused;
+   *  - one already open STAYS open, its stored flag untouched, and the host draws the held
+   *    card in its place with that reason (HeldHud). Its `render` is NEVER CALLED meanwhile,
+   *    so it takes no view lock, and its `readout` is not shown;
+   *  - picking a chart puts the tool itself back where the card was.
+   *
+   *  No chart is a standing state, so the tool is held rather than closed: nothing is written
+   *  and nothing picks a chart on the reader's behalf. Where both holds apply, the geodetic
+   *  one's reason is the one shown, as on the Local Space row and Slide. (2026-12-11) */
+  needsChart?: boolean;
   /** The HUD, rendered when the tool is open AND entitled — and not held
-   *  ({@link needsSiderealTime} on a geodetic map, 2026-10-02). */
+   *  ({@link needsSiderealTime} on a geodetic map, 2026-10-02; {@link needsChart} with no
+   *  chart in force, 2026-12-11). */
   render: (ctx: MapExtensionContext, onClose: () => void) => ReactNode;
+}
+
+/** Which hold the host puts a tool under: the sky hold ({@link ToolExtension.needsSiderealTime}
+ *  on a geodetic map) or the no-chart hold ({@link ToolExtension.needsChart}). */
+export type ToolHold = 'sky' | 'chart';
+
+/** Why the host holds this tool now, or null when it doesn't: 'sky' while it declares
+ *  `needsSiderealTime` and the map is geodetic (`skyHeld`), else 'chart' while it declares
+ *  `needsChart` and no chart is in force (`skyAlone`) — the sky's reason first, as on the
+ *  Local Space row and Slide. The one rule the openers refuse by and the Tools menu greys by,
+ *  so a refusal can never disagree with its greyed row; the host's render spells out the same
+ *  two branches in the same order. Pass the EFFECTIVE states. (2026-12-11) */
+export function toolHoldFor(
+  ext: Pick<ToolExtension, 'needsSiderealTime' | 'needsChart'> | null | undefined,
+  state: { skyHeld: boolean; skyAlone: boolean },
+): ToolHold | null {
+  if (!ext) return null;
+  if (ext.needsSiderealTime && state.skyHeld) return 'sky';
+  if (ext.needsChart && state.skyAlone) return 'chart';
+  return null;
 }
 
 const registry = new Map<string, ToolExtension>();

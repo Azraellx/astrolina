@@ -447,9 +447,11 @@ export interface MapExtensionContext {
    *  tool and disarms any built-in; no-op if it's already the only open tool). The Tools twin of
    *  {@link openExtension}: lets one HUD launch a companion tool — e.g. a HUD opening a map tool
    *  already positioned at a chosen point. A tool that declares `needsSiderealTime` is REFUSED
-   *  while {@link skyHeld}, exactly as its greyed menu row is: the call does nothing and writes
-   *  nothing. Closing ({@link closeTool}) is never refused. (Until 2026-10-02 the call switched
-   *  the line system to Celestial instead; nothing switches it on the reader's behalf now.) */
+   *  while {@link skyHeld}, and one that declares `needsChart` while no chart is in force
+   *  (2026-12-11), exactly as its greyed menu row is: the call does nothing and writes
+   *  nothing — the same rule (toolExtensions' toolHoldFor) the row greys by. Closing
+   *  ({@link closeTool}) is never refused. (Until 2026-10-02 the call switched the line system
+   *  to Celestial instead; nothing switches it on the reader's behalf now.) */
   openTool: (id: string) => void;
   /** Arm the built-in frame-capture tool (the same action as its Tools-menu entry / hotkey);
    *  idempotent while already armed. Lets a HUD offer "grab the current map view" — pair with a

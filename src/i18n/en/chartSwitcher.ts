@@ -51,10 +51,11 @@ export const chartSwitcher = {
     // characters together with hintMasks.
     hint: 'Draw the sky with no chart in force: Transits and Eclipses run in the moment’s own frame.',
     // Added after the hint only when choosing the row would set something aside: the
-    // overlay now drawn, when it needs a chart, and an open Local Space window, which
-    // measures from the chart's place. {held} is their menu names as a list ("Solar Arc",
-    // "Local Space", or "Solar Arc and Local Space"), {count} how many (1 or 2). They wait
-    // rather than being switched off: picking a chart brings them back.
+    // overlay now drawn, when it needs a chart, an open Local Space window, which
+    // measures from the chart's place, and an open tool that reads the chart (by its
+    // Tools-menu name). {held} is their menu names as a list ("Solar Arc", "Local Space",
+    // or "Solar Arc and Local Space"), {count} how many (1 to 3). They wait rather than
+    // being switched off: picking a chart brings them back.
     hintMasks:
       '{count, plural, one {{held} needs a chart, so it waits until you pick one.} other {{held} need a chart, so they wait until you pick one.}}',
   },

@@ -6,6 +6,7 @@
 
 import { useRef, useState } from 'react';
 import { useT } from '../../i18n';
+import type { ToolHold } from '../../lib/extensions/toolExtensions';
 import { useMovableHud, effectiveCenterX } from '../../lib/useMovableHud';
 import { HudHeader } from '../ui/HudHeader';
 import { SkyHeldNote } from './SkyHeldNote';
@@ -22,11 +23,16 @@ import './SkyHeldNote.css';
 // reason with its fix, and a close that really closes the tool. Nothing is written:
 // the tool's open flag stays as the reader left it, and switching the line system
 // back to Celestial puts the tool itself back where this card was.
+//
+// The same card holds a tool that declares `needsChart` while no chart is in force
+// (`hold: 'chart'`, 2026-12-11): the needs-a-chart sentence in place of the sky's, which
+// names its own fix (the chart menu), and the first chart picked puts the tool back.
 export function HeldHud({
   title,
   posKey,
   onClose,
   onFix,
+  hold = 'sky',
 }: {
   /** The held tool's own label — the card's title, and its close X's name. */
   title: string;
@@ -35,8 +41,10 @@ export function HeldHud({
   posKey: string;
   /** Close the TOOL — the same action as its Tools-menu row. Closing is never held. */
   onClose: () => void;
-  /** Open Settings ▸ Calculation, where the line system is. */
-  onFix: () => void;
+  /** Open Settings ▸ Calculation, where the line system is (the sky hold's fix). */
+  onFix?: () => void;
+  /** Which hold the tool is under (toolHoldFor): the sky's, or no chart in force. */
+  hold?: ToolHold;
 }) {
   const { t } = useT();
   // The header eye collapses the card to its title bar, as on the other windows.
@@ -75,7 +83,14 @@ export function HeldHud({
         closeHint=""
       />
       <div className="held-hud-body">
-        <SkyHeldNote onFix={onFix} />
+        {hold === 'chart' ? (
+          // SkyHeldNote's own markup, so the sentence reads as the sky's does in this card.
+          <div className="sky-held" role="note">
+            <span className="sky-held-text">{t('settings.inert.needsChart')}</span>
+          </div>
+        ) : (
+          <SkyHeldNote onFix={onFix} />
+        )}
       </div>
     </div>
   );

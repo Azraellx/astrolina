@@ -24,7 +24,7 @@ import {
 } from '../../lib/astro/timeline';
 import { canonicalLng } from '../../lib/coordFormat';
 import { getMapExtensions } from '../../lib/extensions/mapExtensions';
-import { getToolExtensions } from '../../lib/extensions/toolExtensions';
+import { getToolExtensions, toolHoldFor } from '../../lib/extensions/toolExtensions';
 import { getOverlayExtensions } from '../../lib/extensions/overlayExtensions';
 import type { LineSystem } from '../../lib/ephemeris';
 import { skyHeldFor } from '../../lib/skyHold';
@@ -257,7 +257,10 @@ interface TopNavProps {
   /** No chart in force (App's skyAlone, 2026-10-20): local space has no birthplace to be cast
    *  from, so its row is held with the one needs-a-chart sentence (settings.inert.needsChart)
    *  and App's opener refuses it. Greyed open OR shut, unlike the sky hold: an open window is
-   *  put away then, not left showing a reason, so there is nothing for the row to close. */
+   *  put away then, not left showing a reason, so there is nothing for the row to close.
+   *  A tool that declares `needsChart` is held by it as a `needsSiderealTime` one is by the
+   *  sky hold (toolHoldFor, 2026-12-11): greyed with the same sentence while shut, a live row
+   *  while open (App draws its held card), and its readout dropped meanwhile. */
   skyAlone?: boolean;
   /** The user's plan tier (src/lib/plan.ts). Gates the menu items by tier — Slide (Tools),
    *  Sky Times + Local Space (View) and Synastry (Overlay) need 'adv' (Eclipses and every
@@ -1420,9 +1423,10 @@ export function TopNav({
   // readout — the same slot the built-in tools use. Null when none is open or it provides none.
   // Null too while the open tool is HELD (it declares `needsSiderealTime` and the map is
   // geodetic): App draws a held card in its place and never renders the tool, so its readout
-  // would be coaching for a view that isn't there (lib/skyHold, 2026-10-02).
+  // would be coaching for a view that isn't there (lib/skyHold, 2026-10-02). The same while it
+  // declares `needsChart` with no chart in force (toolHoldFor, 2026-12-11).
   const extReadout =
-    openToolExt && !(openToolExt.needsSiderealTime && skyHeld)
+    openToolExt && !toolHoldFor(openToolExt, { skyHeld, skyAlone })
       ? (openToolExt.readout ?? null)
       : null;
 
@@ -1619,7 +1623,9 @@ export function TopNav({
                       tier — no teaser. A tool that declares `needsSiderealTime` is held on
                       a geodetic map like Slide: greyed with the sky sentence while shut,
                       a live row while open so it can be closed (App draws a held card in
-                      its place meanwhile). (2026-10-02) */}
+                      its place meanwhile). (2026-10-02) One that declares `needsChart` is
+                      held the same way with no chart in force, with the needs-a-chart
+                      sentence (toolHoldFor, the rule App's openers refuse by; 2026-12-11). */}
                   {getToolExtensions()
                     .filter((ext) => {
                       const req = tierOfEntitlement(ext.tier);
@@ -1629,14 +1635,15 @@ export function TopNav({
                       const req = tierOfEntitlement(ext.tier);
                       const reached = tierMet(planTier, req);
                       const open = openTools.has(ext.id);
-                      const held = reached && !!ext.needsSiderealTime && skyHeld;
+                      const hold = reached ? toolHoldFor(ext, { skyHeld, skyAlone }) : null;
+                      const held = hold !== null;
                       return (
                         <ToolItem
                           key={ext.id}
                           label={ext.label}
                           icon={ext.icon}
                           hint={ext.hint}
-                          note={held ? skyHeldWhy : undefined}
+                          note={hold === 'sky' ? skyHeldWhy : hold === 'chart' ? needsChartWhy : undefined}
                           unavailable={held && !open}
                           hotkey={ext.hotkey}
                           tier={req}
