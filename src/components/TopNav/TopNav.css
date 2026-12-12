@@ -1082,6 +1082,20 @@ button.topnav-status:hover {
       var(--topnav-bleed) + max(var(--edge, 3px), calc(env(safe-area-inset-top) * 0.8))
     );
   }
+  /* Except in the installed iOS app, where iOS 26.1+ fades the status bar and a little below it
+     (index.css --status-fade): the ×0.8 tuck put the chart switcher's top inside the status bar,
+     under the fade, so there the controls go to the full inset plus the fade's clearance. The
+     bar's background still bleeds up behind the status bar as above; only the controls move. */
+  @media (display-mode: standalone) {
+    @supports (-webkit-touch-callout: none) {
+      .topnav {
+        padding-top: calc(
+          var(--topnav-bleed) +
+            max(var(--edge, 3px), calc(env(safe-area-inset-top) + var(--status-fade, 0px)))
+        );
+      }
+    }
+  }
   /* Consistent spread: name (left) · status pill (centre) · icon menus (right), at content-
      independent positions so the bar's parts always sit in the same place in portrait. Extra RIGHT
      padding keeps the right-pinned View trigger clear of the bar's rounded bottom-right corner

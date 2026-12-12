@@ -411,7 +411,8 @@
 @media (max-width: 600px) {
   .topnav .switcher-menu {
     position: fixed;
-    top: calc(max(var(--edge, 3px), env(safe-area-inset-top)) + 50px);
+    /* + --status-fade: the installed iOS app drops the nav by that much (index.css). */
+    top: calc(max(var(--edge, 3px), env(safe-area-inset-top)) + 50px + var(--status-fade, 0px));
     left: var(--edge, 3px);
     max-width: calc(100vw - 2 * var(--edge, 3px));
   }

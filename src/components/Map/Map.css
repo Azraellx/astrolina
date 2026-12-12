@@ -1668,7 +1668,8 @@
    the nav (~44px tall) so they clear it; the max() keeps them under a notch's safe-area too. */
 @media (pointer: coarse) and (max-width: 600px) {
   .maplibregl-ctrl-top-right {
-    top: calc(max(var(--edge, 3px), env(safe-area-inset-top)) + 58px) !important;
+    /* + --status-fade: the installed iOS app drops the nav by that much (index.css). */
+    top: calc(max(var(--edge, 3px), env(safe-area-inset-top)) + 58px + var(--status-fade, 0px)) !important;
   }
 }
 

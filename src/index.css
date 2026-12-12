@@ -787,6 +787,29 @@ html {
   }
 }
 
+/* --status-fade: how far below the status bar to keep controls in the installed iOS app.
+   From iOS 26.1 a Home Screen web app with the black-translucent status bar (index.html) gets a
+   dark progressive fade drawn by the system over the status bar and a little way below it. The
+   page can't turn it off while that style is in force, and the style is captured when the icon
+   is added, so changing the meta tag would only reach fresh installs. Controls that sat at (or,
+   for the phone nav, just inside) the inset now read as dimmed and blurred at the top, so they
+   drop below the inset by this much instead. 0px everywhere else: a Safari tab, Android, a
+   desktop, and landscape (no status bar, inset 0, so the min() is 0).
+   12px is not measured — the fade can't be reproduced off-device. It puts the top of the phone
+   nav's chart switcher 20px under the status bar, which is where others report the fade has
+   cleared. Tune this one value on a phone; TopNav.css and the panels that hang under the nav
+   (ChartSwitcher, the zoom control, the offer banner, the update pill) all read it. (2026-12-12) */
+:root {
+  --status-fade: 0px;
+}
+@media (display-mode: standalone) {
+  @supports (-webkit-touch-callout: none) {
+    :root {
+      --status-fade: min(env(safe-area-inset-top), 12px);
+    }
+  }
+}
+
 /* Map edge-glow: a faint pulsing vignette echoing the active-location colour around
    the screen edges — blue while hovering, orange for a placed pin, green for the
    natal pin (the colour follows --map-accent per the map state). Only the empty
